@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PrivateShare — Viewer</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap');
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d0d10;--s1:#16161a;--s2:#1e1e24;--s3:#25252d;
+  --b:rgba(255,255,255,0.07);--bh:rgba(255,255,255,0.14);
+  --accent:#7c6af7;--adim:rgba(124,106,247,0.15);--aglow:rgba(124,106,247,0.35);
+  --green:#22c55e;--gdim:rgba(34,197,94,0.12);
+  --yellow:#f59e0b;--red:#ef4444;
+  --t:#f0f0f4;--t2:#9090a0;--t3:#55556a;
+  --mono:'JetBrains Mono',monospace;--sans:'Inter',sans-serif;
+  --r:10px;--rl:14px;
+}
+
+html,body{
+  height:100%;background:var(--bg);color:var(--t);
+  font-family:var(--sans);font-size:14px;line-height:1.5;
+  -webkit-font-smoothing:antialiased;overflow:hidden;
+}
+
+/* ══ SCREENS ══ */
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .4s ease}
+.screen.hidden{opacity:0;pointer-events:none}
+
+/* ══ CONNECT SCREEN ══ */
+#screen-connect{gap:0;padding:1.5rem}
+
+.brand{display:flex;align-items:center;gap:11px;margin-bottom:3rem}
+.bi{width:36px;height:36px;border-radius:9px;background:var(--adim);border:1px solid var(--aglow);display:flex;align-items:center;justify-content:center}
+.bi svg{width:18px;height:18px;stroke:var(--accent);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bn{font-size:16px;font-weight:600;letter-spacing:-0.02em}.bn span{color:var(--accent)}
+.btag{font-size:11px;color:var(--t3);background:var(--s2);border:1px solid var(--b);border-radius:99px;padding:3px 10px}
+
+.connect-card{
+  background:var(--s1);border:1px solid var(--b);border-radius:20px;
+  padding:2.5rem 2rem;width:100%;max-width:420px;
+}
+.connect-card h1{font-size:20px;font-weight:600;letter-spacing:-0.02em;margin-bottom:.35rem}
+.connect-card p{font-size:13px;color:var(--t2);margin-bottom:2rem}
+
+.lbl{font-size:11px;color:var(--t3);margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em}
+
+/* Code input — les 6 cases */
+.code-input-wrap{display:flex;gap:8px;justify-content:center;margin-bottom:1.5rem}
+.code-digit{
+  width:52px;height:64px;
+  background:var(--s2);border:1.5px solid var(--b);border-radius:12px;
+  font-family:var(--mono);font-size:28px;font-weight:600;color:var(--t);
+  text-align:center;caret-color:var(--accent);
+  transition:border-color .15s,box-shadow .15s;
+  -webkit-appearance:none;
+}
+.code-digit:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--adim)}
+.code-digit.filled{border-color:rgba(124,106,247,0.4)}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  height:44px;padding:0 20px;border-radius:var(--r);border:1px solid var(--b);
+  background:transparent;color:var(--t);font-size:13px;font-family:var(--sans);
+  cursor:pointer;transition:all .15s;white-space:nowrap;width:100%;font-weight:500;
+}
+.btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.bta{background:var(--accent);border-color:var(--accent);color:#fff}
+.bta:hover:not(:disabled){background:#6058d0;border-color:#6058d0}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.btn:active:not(:disabled){transform:scale(.97)}
+
+.err-msg{font-size:12px;color:var(--red);margin-top:.75rem;text-align:center;min-height:18px}
+
+/* ══ WAITING SCREEN ══ */
+#screen-waiting{gap:0}
+
+.wait-visual{position:relative;display:flex;align-items:center;justify-content:center;margin-bottom:2.5rem}
+.wait-ring{
+  width:120px;height:120px;border-radius:50%;
+  border:1.5px solid var(--aglow);
+  display:flex;align-items:center;justify-content:center;
+  position:relative;
+}
+.wait-ring::before{
+  content:'';position:absolute;inset:-8px;border-radius:50%;
+  border:1px solid rgba(124,106,247,0.15);
+  animation:pulse-ring 2s ease-in-out infinite;
+}
+.wait-ring::after{
+  content:'';position:absolute;inset:-18px;border-radius:50%;
+  border:1px solid rgba(124,106,247,0.07);
+  animation:pulse-ring 2s ease-in-out infinite .4s;
+}
+@keyframes pulse-ring{
+  0%,100%{opacity:1;transform:scale(1)}
+  50%{opacity:.3;transform:scale(1.05)}
+}
+.wait-icon{width:44px;height:44px;stroke:var(--accent);fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.wait-title{font-size:18px;font-weight:600;letter-spacing:-0.02em;margin-bottom:.4rem;text-align:center}
+.wait-sub{font-size:13px;color:var(--t2);text-align:center;margin-bottom:2rem}
+.wait-code-display{
+  font-family:var(--mono);font-size:14px;color:var(--accent);
+  background:var(--adim);border:1px solid var(--aglow);
+  border-radius:8px;padding:6px 14px;letter-spacing:.12em;
+  margin-bottom:2rem;
+}
+.btn-ghost{background:transparent;border-color:var(--b);color:var(--t2);width:auto;padding:0 20px}
+.btn-ghost:hover{background:var(--s2);color:var(--t);border-color:var(--bh)}
+
+/* ══ WATCH SCREEN ══ */
+#screen-watch{background:#000;padding:0}
+
+#remote-video{
+  width:100%;height:100%;object-fit:contain;display:block;
+  background:#000;
+}
+
+/* Overlay controls */
+.watch-overlay{
+  position:fixed;inset:0;pointer-events:none;
+  opacity:0;transition:opacity .3s;
+}
+.watch-overlay.visible{opacity:1;pointer-events:auto}
+
+/* Top bar */
+.watch-top{
+  position:absolute;top:0;left:0;right:0;
+  padding:16px 20px;
+  background:linear-gradient(to bottom,rgba(0,0,0,.75) 0%,transparent 100%);
+  display:flex;align-items:center;gap:10px;
+}
+.watch-brand{display:flex;align-items:center;gap:8px}
+.watch-brand .bi{width:28px;height:28px;border-radius:7px}
+.watch-brand .bn{font-size:13px}
+.watch-sp{flex:1}
+
+/* Status pill */
+.live-pill{
+  display:flex;align-items:center;gap:6px;
+  background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.3);
+  border-radius:99px;padding:4px 12px;
+  font-size:11px;font-weight:600;color:var(--red);letter-spacing:.05em;
+}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--red);animation:blink 1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* Stats row */
+.watch-stats{
+  display:flex;gap:6px;align-items:center;
+  background:rgba(0,0,0,.5);backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.1);border-radius:99px;
+  padding:4px 12px;font-size:11px;font-family:var(--mono);color:rgba(255,255,255,.6);
+}
+.watch-stats span{color:rgba(255,255,255,.35)}
+
+/* Bottom bar */
+.watch-bottom{
+  position:absolute;bottom:0;left:0;right:0;
+  padding:16px 20px;
+  background:linear-gradient(to top,rgba(0,0,0,.75) 0%,transparent 100%);
+  display:flex;align-items:center;gap:10px;
+}
+.btn-watch{
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  height:36px;padding:0 14px;border-radius:8px;
+  border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.08);
+  color:#fff;font-size:12px;font-family:var(--sans);cursor:pointer;
+  backdrop-filter:blur(6px);transition:all .15s;pointer-events:auto;
+  white-space:nowrap;
+}
+.btn-watch svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.btn-watch:hover{background:rgba(255,255,255,.18)}
+.btn-watch.red{border-color:rgba(239,68,68,.3);background:rgba(239,68,68,.15);color:var(--red)}
+.btn-watch.red:hover{background:rgba(239,68,68,.28)}
+
+/* Volume slider */
+.vol-wrap{display:flex;align-items:center;gap:8px}
+.vol-wrap svg{width:14px;height:14px;stroke:rgba(255,255,255,.6);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+input[type=range]{
+  -webkit-appearance:none;width:90px;height:3px;
+  background:rgba(255,255,255,.2);border-radius:99px;cursor:pointer;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:13px;height:13px;border-radius:50%;
+  background:#fff;cursor:pointer;
+}
+
+/* Fullscreen button */
+.btn-fullscreen{margin-left:auto}
+
+/* Click-to-unmute overlay */
+.unmute-overlay{
+  position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.6);backdrop-filter:blur(4px);z-index:50;cursor:pointer;
+  transition:opacity .3s;
+}
+.unmute-overlay.gone{opacity:0;pointer-events:none}
+.unmute-card{
+  background:var(--s1);border:1px solid var(--b);border-radius:16px;
+  padding:2rem;text-align:center;max-width:300px;
+}
+.unmute-card h2{font-size:16px;font-weight:600;margin-bottom:.5rem}
+.unmute-card p{font-size:12px;color:var(--t2);margin-bottom:1.25rem}
+.unmute-btn{
+  display:inline-flex;align-items:center;gap:7px;
+  height:38px;padding:0 18px;border-radius:8px;
+  background:var(--accent);border:none;color:#fff;
+  font-size:13px;font-family:var(--sans);font-weight:500;cursor:pointer;
+}
+
+/* Toast */
+.toast{
+  position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(10px);
+  background:var(--s2);border:1px solid var(--bh);color:var(--t);
+  font-size:13px;padding:8px 18px;border-radius:99px;
+  opacity:0;transition:all .25s;pointer-events:none;z-index:9999;white-space:nowrap;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Disconnected overlay */
+.disc-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.85);backdrop-filter:blur(8px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  z-index:60;gap:1rem;opacity:0;pointer-events:none;transition:opacity .3s;
+}
+.disc-overlay.show{opacity:1;pointer-events:auto}
+.disc-icon{width:48px;height:48px;stroke:var(--red);fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.disc-title{font-size:18px;font-weight:600}
+.disc-sub{font-size:13px;color:var(--t2)}
+
+@media(max-width:500px){
+  .connect-card{padding:2rem 1.25rem}
+  .code-digit{width:42px;height:56px;font-size:22px}
+  .watch-stats{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ══ SCREEN: CONNECT ══ -->
+<div class="screen" id="screen-connect">
+  <div class="brand">
+    <div class="bi"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><polyline points="8 21 12 17 16 21"/></svg></div>
+    <div class="bn">Private<span>Share</span></div>
+    <div class="btag">Viewer</div>
+  </div>
+
+  <div class="connect-card">
+    <h1>Rejoindre une session</h1>
+    <p>Entrez le code à 6 chiffres fourni par l'hôte.</p>
+
+    <div class="lbl">Code de session</div>
+    <div class="code-input-wrap" id="code-inputs">
+      <input class="code-digit" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off" id="d0">
+      <input class="code-digit" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off" id="d1">
+      <input class="code-digit" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off" id="d2">
+      <input class="code-digit" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off" id="d3">
+      <input class="code-digit" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off" id="d4">
+      <input class="code-digit" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off" id="d5">
+    </div>
+
+    <button class="btn bta" id="btn-join" onclick="joinSession()" disabled>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 8 16 12 12 16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+      Rejoindre
+    </button>
+    <div class="err-msg" id="err-msg"></div>
+  </div>
+</div>
+
+<!-- ══ SCREEN: WAITING ══ -->
+<div class="screen hidden" id="screen-waiting">
+  <div class="wait-visual">
+    <div class="wait-ring">
+      <svg class="wait-icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><polyline points="8 21 12 17 16 21"/></svg>
+    </div>
+  </div>
+  <div class="wait-title">Connexion à la session</div>
+  <div class="wait-sub">En attente que l'hôte démarre le partage…</div>
+  <div class="wait-code-display" id="wait-code-display">------</div>
+  <button class="btn btn-ghost" onclick="cancelJoin()">
+    <svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    Annuler
+  </button>
+</div>
+
+<!-- ══ SCREEN: WATCH ══ -->
+<div class="screen hidden" id="screen-watch">
+  <video id="remote-video" autoplay playsinline></video>
+
+  <!-- Click-to-unmute -->
+  <div class="unmute-overlay" id="unmute-overlay" onclick="unmute()">
+    <div class="unmute-card">
+      <h2>Son désactivé</h2>
+      <p>Les navigateurs bloquent la lecture automatique avec son. Cliquez pour activer l'audio.</p>
+      <button class="unmute-btn">
+        <svg viewBox="0 0 24 24" style="width:14px;height:14px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        Activer le son
+      </button>
+    </div>
+  </div>
+
+  <!-- Overlay (visible on hover) -->
+  <div class="watch-overlay" id="watch-overlay">
+    <!-- Top bar -->
+    <div class="watch-top">
+      <div class="watch-brand">
+        <div class="bi"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><polyline points="8 21 12 17 16 21"/></svg></div>
+        <div class="bn">Private<span>Share</span></div>
+      </div>
+      <div class="watch-sp"></div>
+      <div class="watch-stats" id="watch-stats">
+        <span>DÉBIT</span>&nbsp;<span id="st-bw">--</span>
+        &nbsp;&nbsp;<span>FPS</span>&nbsp;<span id="st-fps">--</span>
+        &nbsp;&nbsp;<span>RTT</span>&nbsp;<span id="st-rtt">--</span>
+      </div>
+      &nbsp;&nbsp;
+      <div class="live-pill">
+        <div class="live-dot"></div>
+        EN DIRECT
+      </div>
+    </div>
+
+    <!-- Bottom bar -->
+    <div class="watch-bottom">
+      <!-- Volume -->
+      <div class="vol-wrap">
+        <svg id="vol-icon" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        <input type="range" id="vol-slider" min="0" max="1" step="0.02" value="1" oninput="setVolume(this.value)">
+      </div>
+
+      <div class="watch-sp"></div>
+
+      <!-- Resolution badge -->
+      <div class="watch-stats" style="padding:5px 12px">
+        <span id="st-res">--</span>
+      </div>
+
+      <!-- Fullscreen -->
+      <button class="btn-watch btn-fullscreen" onclick="toggleFullscreen()">
+        <svg viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        Plein écran
+      </button>
+
+      <!-- Disconnect -->
+      <button class="btn-watch red" onclick="disconnect()">
+        <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        Quitter
+      </button>
+    </div>
+  </div>
+
+  <!-- Disconnected -->
+  <div class="disc-overlay" id="disc-overlay">
+    <svg class="disc-icon" viewBox="0 0 24 24"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.56 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+    <div class="disc-title">Session terminée</div>
+    <div class="disc-sub">L'hôte a mis fin au partage.</div>
+    <button class="btn bta" style="width:auto;margin-top:.5rem" onclick="backToHome()">
+      <svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      Rejoindre une autre session
+    </button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+var PEER_CFG={
+  host:'0.peerjs.com',port:443,path:'/',secure:true,debug:0,
+  config:{iceServers:[
+    {urls:'stun:stun.l.google.com:19302'},
+    {urls:'stun:stun1.l.google.com:19302'},
+    {urls:'stun:stun2.l.google.com:19302'},
+    {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
+    {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},
+    {urls:'turns:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'}
+  ]}
+};
+
+var peer=null,sigConn=null,pc=null;
+var enteredCode=null,statsTimer=null,overlayTimer=null;
+var lbR=0,ltR=0;
+
+/* ══ CODE INPUT ══ */
+(function(){
+  var digits=document.querySelectorAll('.code-digit');
+  digits.forEach(function(inp,i){
+    inp.addEventListener('input',function(){
+      var v=inp.value.replace(/[^0-9]/g,'');
+      inp.value=v?v[v.length-1]:'';
+      if(inp.value){
+        inp.classList.add('filled');
+        if(i<5)digits[i+1].focus();
+      }else{
+        inp.classList.remove('filled');
+      }
+      checkCode();
+    });
+    inp.addEventListener('keydown',function(e){
+      if(e.key==='Backspace'&&!inp.value&&i>0){
+        digits[i-1].value='';digits[i-1].classList.remove('filled');digits[i-1].focus();
+        checkCode();
+      }
+      if(e.key==='Enter')document.getElementById('btn-join').click();
+    });
+    inp.addEventListener('paste',function(e){
+      e.preventDefault();
+      var text=(e.clipboardData||window.clipboardData).getData('text').replace(/[^0-9]/g,'');
+      for(var j=0;j<6&&j<text.length;j++){
+        digits[j].value=text[j];
+        digits[j].classList.add('filled');
+      }
+      if(text.length>=6)digits[5].focus();else if(text.length>0)digits[Math.min(text.length,5)].focus();
+      checkCode();
+    });
+  });
+  digits[0].focus();
+})();
+
+function checkCode(){
+  var digits=document.querySelectorAll('.code-digit');
+  var code='';digits.forEach(function(d){code+=d.value;});
+  document.getElementById('btn-join').disabled=(code.length!==6);
+  document.getElementById('err-msg').textContent='';
+}
+
+function getCode(){
+  var digits=document.querySelectorAll('.code-digit');
+  var code='';digits.forEach(function(d){code+=d.value;});
+  return code;
+}
+
+/* ══ JOIN ══ */
+function joinSession(){
+  var code=getCode();
+  if(code.length!==6){setErr('Entrez les 6 chiffres du code.');return;}
+  enteredCode=code;
+  showScreen('waiting');
+  document.getElementById('wait-code-display').textContent=code;
+  connectToPeer(code);
+}
+
+function connectToPeer(code){
+  if(peer){try{peer.destroy();}catch(e){}}
+  peer=new Peer(PEER_CFG);
+  peer.on('open',function(myId){
+    sigConn=peer.connect('ps-'+code,{reliable:true});
+    sigConn.on('open',function(){
+      toast('Connecté à l\'hôte');
+    });
+    sigConn.on('data',function(msg){
+      if(msg.type==='ping'){try{sigConn.send({type:'pong'});}catch(e){}return;}
+      if(msg.type==='pong')return;
+      viewerHandleSignal(msg);
+    });
+    sigConn.on('close',function(){onHostDisconnect();});
+    sigConn.on('error',function(){onHostDisconnect();});
+  });
+  peer.on('call',function(call){
+    call.answer();
+    call.on('stream',function(stream){
+      showRemoteStream(stream);
+    });
+  });
+  peer.on('error',function(e){
+    if(e.type==='peer-unavailable'){
+      setErr('Session introuvable. Vérifiez le code.');
+      showScreen('connect');
+    }else{
+      setErr('Erreur: '+e.type);
+      showScreen('connect');
+    }
+  });
+}
+
+/* ══ SIGNALING ══ */
+async function viewerHandleSignal(msg){
+  if(msg.type==='offer'){
+    pc=new RTCPeerConnection({
+      iceServers:PEER_CFG.config.iceServers,
+      iceCandidatePoolSize:10,bundlePolicy:'max-bundle',rtcpMuxPolicy:'require'
+    });
+    pc.ontrack=function(e){
+      showRemoteStream(e.streams[0]);
+    };
+    pc.onicecandidate=function(e){
+      if(e.candidate&&sigConn&&sigConn.open)
+        sigConn.send({type:'ice',candidate:e.candidate.toJSON()});
+    };
+    pc.onconnectionstatechange=function(){
+      if(pc.connectionState==='disconnected'||pc.connectionState==='failed')
+        onHostDisconnect();
+    };
+    await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+    var answer=await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    if(sigConn&&sigConn.open)
+      sigConn.send({type:'answer',sdp:{type:'answer',sdp:answer.sdp}});
+  }else if(msg.type==='ice'&&msg.candidate){
+    if(pc)try{await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));}catch(e){}
+  }
+}
+
+/* ══ REMOTE STREAM ══ */
+function showRemoteStream(stream){
+  var vid=document.getElementById('remote-video');
+  vid.srcObject=stream;
+  showScreen('watch');
+  vid.muted=true;
+  vid.play().then(function(){
+    // Try to unmute automatically
+    vid.muted=false;
+    document.getElementById('unmute-overlay').classList.add('gone');
+  }).catch(function(){
+    // Autoplay policy: show unmute prompt
+    document.getElementById('unmute-overlay').classList.remove('gone');
+  });
+  startWatchStats();
+  setupOverlay();
+}
+
+function unmute(){
+  var vid=document.getElementById('remote-video');
+  vid.muted=false;
+  vid.volume=1;
+  document.getElementById('vol-slider').value=1;
+  document.getElementById('unmute-overlay').classList.add('gone');
+}
+
+/* ══ STATS ══ */
+function startWatchStats(){
+  clearInterval(statsTimer);lbR=0;ltR=performance.now();
+  statsTimer=setInterval(async function(){
+    if(!pc)return;
+    var now=performance.now(),dt=(now-ltR)/1000;ltR=now;
+    var stats=await pc.getStats();
+    stats.forEach(function(r){
+      if(r.type==='inbound-rtp'&&r.kind==='video'){
+        var b=r.bytesReceived||0;
+        if(lbR>0&&dt>0){
+          var mbps=((b-lbR)*8/dt)/1000000;
+          document.getElementById('st-bw').textContent=mbps.toFixed(1)+' Mbps';
+        }
+        lbR=b;
+        if(r.framesPerSecond) document.getElementById('st-fps').textContent=Math.round(r.framesPerSecond)+' fps';
+        if(r.frameWidth) document.getElementById('st-res').textContent=r.frameWidth+'×'+r.frameHeight;
+      }
+      if(r.type==='candidate-pair'&&r.state==='succeeded'&&r.currentRoundTripTime){
+        document.getElementById('st-rtt').textContent=Math.round(r.currentRoundTripTime*1000)+'ms';
+      }
+    });
+  },1500);
+}
+
+/* ══ OVERLAY (hover) ══ */
+function setupOverlay(){
+  var overlay=document.getElementById('watch-overlay');
+  var vid=document.getElementById('screen-watch');
+  function showOverlay(){
+    overlay.classList.add('visible');
+    clearTimeout(overlayTimer);
+    overlayTimer=setTimeout(function(){overlay.classList.remove('visible');},3000);
+  }
+  vid.addEventListener('mousemove',showOverlay);
+  vid.addEventListener('touchstart',function(){
+    if(overlay.classList.contains('visible'))overlay.classList.remove('visible');
+    else showOverlay();
+  });
+  // Show on load
+  showOverlay();
+}
+
+/* ══ CONTROLS ══ */
+function setVolume(v){
+  var vid=document.getElementById('remote-video');
+  vid.volume=parseFloat(v);
+  vid.muted=(parseFloat(v)===0);
+  updateVolIcon(parseFloat(v));
+}
+
+function updateVolIcon(v){
+  var icon=document.getElementById('vol-icon');
+  if(v===0)icon.innerHTML='<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>';
+  else if(v<0.5)icon.innerHTML='<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>';
+  else icon.innerHTML='<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>';
+}
+
+function toggleFullscreen(){
+  var el=document.getElementById('screen-watch');
+  if(!document.fullscreenElement){
+    el.requestFullscreen&&el.requestFullscreen();
+  }else{
+    document.exitFullscreen&&document.exitFullscreen();
+  }
+}
+
+function disconnect(){
+  cleanup();
+  backToHome();
+}
+
+function cancelJoin(){
+  cleanup();
+  showScreen('connect');
+}
+
+function onHostDisconnect(){
+  clearInterval(statsTimer);
+  document.getElementById('disc-overlay').classList.add('show');
+}
+
+function backToHome(){
+  cleanup();
+  document.getElementById('disc-overlay').classList.remove('show');
+  // Reset code inputs
+  document.querySelectorAll('.code-digit').forEach(function(d){d.value='';d.classList.remove('filled');});
+  document.getElementById('btn-join').disabled=true;
+  document.getElementById('err-msg').textContent='';
+  showScreen('connect');
+  document.getElementById('d0').focus();
+}
+
+function cleanup(){
+  clearInterval(statsTimer);clearTimeout(overlayTimer);
+  if(pc){try{pc.close();}catch(e){}pc=null;}
+  if(sigConn){try{sigConn.close();}catch(e){}sigConn=null;}
+  if(peer){try{peer.destroy();}catch(e){}peer=null;}
+  var vid=document.getElementById('remote-video');
+  vid.srcObject=null;
+}
+
+/* ══ SCREEN HELPERS ══ */
+function showScreen(name){
+  ['connect','waiting','watch'].forEach(function(s){
+    document.getElementById('screen-'+s).classList.toggle('hidden',s!==name);
+  });
+}
+
+function setErr(msg){document.getElementById('err-msg').textContent=msg;}
+
+function toast(msg){
+  var el=document.getElementById('toast');
+  el.textContent=msg;el.classList.add('show');
+  clearTimeout(el._t);el._t=setTimeout(function(){el.classList.remove('show');},3000);
+}
+</script>
+</body>
+</html>
